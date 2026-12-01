@@ -69,7 +69,7 @@ zeek -e 'redef FINGERPRINT::JA4H_enabled = F;' -C -r trace.pcap
 
 Disabling a method stops it from computing and populating its field(s), but the log column(s) it uses still exist — they'll simply be empty.
 
-The `_raw` flags (`JA4_raw`, `JA4S_raw`, `JA4H_raw`) work differently: they control whether extra (non-hashed) log columns exist at all. These must be set in `config.zeek` before building — they cannot be toggled via runtime `redef`.
+The `_raw` flags (`JA4_raw`, `JA4S_raw`, `JA4H_raw`, `JA4X_raw`) work differently: they control whether extra (non-hashed) log columns exist at all. These must be set in `config.zeek` before building — they cannot be toggled via runtime `redef`.
 
 ### JA4N
 
@@ -90,11 +90,11 @@ Notes:
 
 JA4X fingerprints X.509 certificates: `<issuer>_<subject>_<extensions>`, where each part is the first 12 hex characters of the SHA-256 of the comma-separated OIDs (DER content octets in lowercase hex) of the issuer's attributes, the subject's attributes and the extensions, in certificate order. A part with no OIDs is `000000000000`. Attribute values and extension contents are not part of the fingerprint.
 
-The fingerprint goes in a `ja4x` column on `x509.log`, so every certificate Zeek's X.509 analyzer parses gets one, whatever carried it (TLS, DTLS, STARTTLS, or a file analyzed some other way). Certificates replayed from Zeek's certificate event cache get the same value, and deduplication of `x509.log` is unchanged. `JA4::calculate_ja4x(cert_ref, T)` returns the unhashed OID lists.
+The fingerprint goes in a `ja4x` column on `x509.log`, so every certificate Zeek's X.509 analyzer parses gets one, whatever carried it (TLS, DTLS, STARTTLS, or a file analyzed some other way). Certificates replayed from Zeek's certificate event cache get the same value, and deduplication of `x509.log` is unchanged. `JA4::calculate_ja4x(cert_ref, T)` returns the unhashed OID lists, and building with `JA4X_raw` set adds them to `x509.log` as `ja4x_r`.
 
 Notes:
 
-- The OIDs are read from the certificate as OpenSSL parsed it, not from `x509_get_certificate_string()`, which re-encodes the certificate. For a certificate that is not in canonical DER, that re-encoding (and so `x509.log`'s `fingerprint`) differs from the bytes on the wire; the JA4X is still that of the original certificate.
+- The OIDs are read from the certificate as OpenSSL parsed it, in the order they appear on the wire, even where that is not DER order (an unsorted multi-valued RDN, for example). They are not read from `x509_get_certificate_string()`, which re-encodes the certificate. OpenSSL keeps the original TBSCertificate bytes when it re-encodes, so `x509.log`'s `fingerprint` differs from the SHA-256 of the bytes on the wire only when the encoding outside the TBSCertificate is non-canonical. Either way, the JA4X is that of the certificate as sent.
 - A certificate gets a JA4X only if Zeek sees it: certificates in TLS 1.3 or QUIC handshakes are encrypted, and Zeek does not analyze TLS in connections it picked up mid-stream.
 - OIDs of any length are included, as in the FoxIO Wireshark plugin. Arkime skips OIDs shorter than 3 content octets (such as 1.2.3), so for certificates using those its JA4X differs.
 
